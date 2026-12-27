@@ -106,7 +106,7 @@ def run(task="get me ready for tomorrow"):
         }) as span:
             result = tool_submit("COMP1011")
             span.set_attribute("gen_ai.tool.call.result", json.dumps(result))
-        output = {"plan": plan, "deadlines": deadlines, "submit": result,
+        output = {"plan": plan, "deadlines": deadlines, "submit": result, "gate": result, "events": ["model_call", "broken_tool_call: fetch_deadlines KeyError course_id missing", "retry_with_corrected_args", "proof_gate: awaiting_human_approval"],
                   "planner_latency_s": round(time.time() - t0, 3)}
         agent_span.set_attribute("gen_ai.output.messages", json.dumps(
             [{"role": "assistant", "parts": [{"type": "text", "content": json.dumps(output)}]}]))
