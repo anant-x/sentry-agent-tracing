@@ -88,7 +88,7 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
             },
         ) as span:
             start = time.perf_counter()
-            response = generate(instruction)
+            response = generate(instruction, tuple(DEADLINES))
             latency = time.perf_counter() - start
             span.set_attribute("gen_ai.response.model", MODEL)
             span.set_attribute(

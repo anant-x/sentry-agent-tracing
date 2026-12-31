@@ -10,7 +10,7 @@ from planner import MODEL, Completion
 
 @pytest.fixture(autouse=True)
 def controlled_generation(monkeypatch):
-    def completion(instruction):
+    def completion(instruction, courses):
         course = "DSAI1103" if "DSAI1103" in instruction else "COMP1011"
         return Completion(
             json.dumps({"tool": "fetch_deadlines", "course_id": course}), 53, 12
@@ -133,7 +133,7 @@ def test_real_sdk_spans_offline(simulate_error):
     ],
 )
 def test_untrusted_model_plan_stops_before_tools(monkeypatch, text):
-    monkeypatch.setattr(agent, "generate", lambda _: Completion(text, 1, 2))
+    monkeypatch.setattr(agent, "generate", lambda *_: Completion(text, 1, 2))
     monkeypatch.setattr(
         agent, "call_tool", lambda *_: pytest.fail("unexpected tool call")
     )
@@ -142,7 +142,7 @@ def test_untrusted_model_plan_stops_before_tools(monkeypatch, text):
 
 
 def test_inference_failure_does_not_fall_back_to_a_script(monkeypatch):
-    def fail(_):
+    def fail(*_):
         raise RuntimeError("model unavailable")
 
     monkeypatch.setattr(agent, "generate", fail)

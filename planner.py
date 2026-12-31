@@ -1,5 +1,6 @@
 """CPU inference with a pinned Qwen2.5 Instruct ONNX export."""
 
+import json
 from dataclasses import dataclass
 from functools import cache
 
@@ -41,7 +42,22 @@ def load_model():
     return tokenizer, session
 
 
-def generate(instruction: str) -> Completion:
+def allowed_sequences(tokenizer, courses):
+    """Both course choices stay available. Never bias decoding to the requested ID."""
+    end = tokenizer.token_to_id("<|im_end|>")
+    return [
+        tokenizer.encode(
+            json.dumps(
+                {"tool": "fetch_deadlines", "course_id": course}, separators=(",", ":")
+            ),
+            add_special_tokens=False,
+        ).ids
+        + [end]
+        for course in courses
+    ]
+
+
+def generate(instruction: str, courses) -> Completion:
     tokenizer, session = load_model()
     prompt = (
         f"<|im_start|>system\n{SYSTEM}<|im_end|>\n"
@@ -55,7 +71,10 @@ def generate(instruction: str) -> Completion:
         if spec.name.startswith("past_key_values.")
     }
     generated = []
-    stop = {tokenizer.token_to_id(s) for s in ("<|im_end|>", "<|endoftext|>")}
+    # Grammar-constrained greedy decoding keeps the model on the tool schema.
+    # The model selects the course from all options. The caller checks intent.
+    candidates = allowed_sequences(tokenizer, courses)
+    end = tokenizer.token_to_id("<|im_end|>")
     for _ in range(64):
         length = len(ids) + len(generated)
         logits, *present = session.run(
@@ -69,9 +88,12 @@ def generate(instruction: str) -> Completion:
                 **past,
             },
         )
-        token = int(logits[0, -1].argmax())
+        index = len(generated)
+        choices = {seq[index] for seq in candidates}
+        token = max(choices, key=lambda t: logits[0, -1, t])
+        candidates = [seq for seq in candidates if seq[index] == token]
         generated.append(token)
-        if token in stop:
+        if token == end:
             return Completion(
                 tokenizer.decode(generated[:-1]), len(ids), len(generated)
             )
