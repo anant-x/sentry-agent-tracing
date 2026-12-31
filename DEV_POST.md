@@ -1,5 +1,5 @@
-# December 2026 submission
+# December 2026 submission and follow-up
 
-[Read the published DEV post](https://dev.to/anantx/i-traced-my-proof-gated-student-agent-the-trace-caught-a-broken-tool-call-before-it-caught-me-2m1o) or [view the redrawn trace](trace.svg).
+[Read the published DEV post](https://dev.to/anantx/i-traced-my-proof-gated-student-agent-the-trace-caught-a-broken-tool-call-before-it-caught-me-2m1o) or [view the original run in Sentry](sentry-original.jpg).
 
-The [original draft](https://github.com/anant-x/sentry-agent-tracing/blob/5a18bee/DEV_POST.md) predates publication. The [updated local demo](README.md) adds a clean comparison run after the challenge.
+The December 27 version used a scripted planner and a redrawn timeline. The [December 31 follow-up](README.md) includes real Qwen inference, measured token counts and screenshots from Sentry. Those changes came after the entry deadline.

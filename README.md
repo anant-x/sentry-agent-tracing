@@ -1,32 +1,50 @@
-# Sentry Agent Tracing · Student deadline demo
+# Tracing a student deadline agent with Sentry
 
-Compare two traces for the same task. A local planner requests a course deadline, then asks for approval before submission. Nothing is submitted. No paid API key is required.
+When an agent calls a tool with the wrong argument, did the model make the mistake or did the application change its output? This demo records both sides of the handoff. Qwen generates a deadline lookup, a Python adapter passes it to the tool, and a separate gate stops submission until a person approves it.
 
-## Run both paths
+## See the trace
 
-Use Python 3.12. Leave `SENTRY_DSN` unset to run locally. To send traces to your own Sentry project, set that environment variable privately before running the CLI.
+In the [December 31 GitHub Actions run](https://github.com/anant-x/sentry-agent-tracing/actions/runs/52965115187), Sentry recorded **1.02 seconds, five spans and 93 tokens** (76 input and 17 output). This is one CPU run. No hosted model API was billed. [Open the Sentry trace](https://anant-x.sentry.io/explore/traces/trace/f7bbb0ca02714510a0483f6dfabd1237/) with workspace access, or inspect these screenshots from Agent Activity.
+
+**1. The model returned the right argument.** Qwen produced `course_id` for COMP1011. The first tool call received `course_name` instead. The mismatch pinpoints the deliberately injected adapter error.
+
+![Sentry Agent Activity showing Qwen's JSON output, 93 tokens and both tool calls](sentry-qwen.jpg)
+
+**2. The retry succeeded and submission stopped.** The retry passed the original validated argument. The submit tool returned `awaiting_human_approval`. No assignment was sent.
+
+![Sentry submit span with the human approval status after a successful retry](sentry-approval.jpg)
+
+## Reproduce it
+
+Use Python 3.12 and a CPU. The first run downloads about 1 GB of pinned [Qwen2.5-0.5B-Instruct weights and tokenizer](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct/tree/22942cb7d7ba4cc81bb4673549ca4d4614469b5e) to the Hugging Face cache. Model inference runs on the local machine or GitHub runner. No paid model API key is required.
 
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt pytest
 .venv/bin/python agent.py
-.venv/bin/python agent.py --clean
+.venv/bin/python agent.py --clean --course DSAI1103
 .venv/bin/python -m pytest -q
 ```
 
-| Run | First lookup | Retry | Submission gate | Total spans |
-| --- | --- | --- | --- | --- |
-| Default | `course_name` triggers a missing `course_id` error | Once with `course_id` | Awaiting human approval | 5 |
-| `--clean` | `course_id` succeeds | None | Awaiting human approval | 4 |
+Leave `SENTRY_DSN` unset for local results. To collect traces, set it privately in the shell that runs the CLI. Open the printed trace ID in Sentry and choose **Agent Activity → Timeline**. The GitHub Actions workflow uses a repository secret. After the first download, set `HF_HUB_OFFLINE=1` for offline inference. Run `python -m pytest -q test_agent.py` for just the isolated tests.
 
-Use `--course DSAI1103` to try the second sample course. In Sentry, open the `invoke_agent proof-gated-student-admin` trace. Compare the arguments on the two deadline calls, then inspect the final `submit` result. The tests capture SDK envelopes in memory to check the span relationships, statuses, arguments and approval result without uploading data.
+| Run | First lookup | Retry | Final gate |
+| --- | --- | --- | --- |
+| Default | Adapter injects `course_name`, causing a KeyError | Once with the model's validated `course_id` | Awaiting human approval |
+| `--clean` | Uses the model's validated `course_id` directly | None | Awaiting human approval |
 
-The local planner is a deterministic function. The first argument mistake is deliberate, the deadlines are fixtures, and the chat span uses estimated token counts. No LLM runs. The updated version measures the planning step alone and records a retry only after the expected error. Unexpected errors stop the run.
+## What the model decides
 
-## December 2026 challenge archive
+[The planner](planner.py) uses ONNX Runtime to run the FP16 Qwen model. Each decoding step selects the highest-scoring allowed token. The grammar permits one read-only tool and two course IDs. The model must choose the course. [The agent](agent.py) independently checks the decoded action against the requested course before calling any tool. Invalid plans and inference failures stop the run.
 
-The [published DEV article](https://dev.to/anantx/i-traced-my-proof-gated-student-agent-the-trace-caught-a-broken-tool-call-before-it-caught-me-2m1o) describes the [original version](https://github.com/anant-x/sentry-agent-tracing/tree/5a18bee). The comparison mode and tests in this branch came later.
+The chat span counts the actual prompt tokens, including the system instructions and chat template, and generated tokens including the end marker. The CLI loads the weights before tracing so the measured inference excludes setup. The examples use synthetic deadlines. The submission tool only returns a pending approval and cannot submit anything.
 
-![Redrawn Sentry timeline showing a failed deadline lookup, retry and approval gate](trace.svg)
+## What failed during development
 
-The diagram redraws one [historical Sentry trace](https://anant-x.sentry.io/explore/traces/trace/62779817f92a4363a483a45c5f525a8e/) (workspace access may be required). That run took 51.35 ms, including an intentional 50 ms pause in the original script. Its 19 tokens were estimates. [Historical GitHub Actions run](https://github.com/anant-x/sentry-agent-tracing/actions/runs/52126326363).
+The [first Linux run](https://github.com/anant-x/sentry-agent-tracing/actions/runs/52964497769) caught two problems that passed locally. Free-form decoding added Markdown around a JSON object and shortened DSAI1103 to DSA1103. The grammar now rules out both malformed responses. A [later test](https://github.com/anant-x/sentry-agent-tracing/actions/runs/52964954720) also caught an int8 model selecting a valid but incorrect course. The agent refused the lookup. The demo now uses FP16 weights and keeps that independent check. The tests exercise both courses with the actual model, reject unexpected actions and inspect the spans captured in memory.
+
+## Original challenge entry · December 27, 2026
+
+The [published DEV article](https://dev.to/anantx/i-traced-my-proof-gated-student-agent-the-trace-caught-a-broken-tool-call-before-it-caught-me-2m1o) describes the [original demo](https://github.com/anant-x/sentry-agent-tracing/tree/5a18bee), which used a scripted planner, an artificial pause and estimated token counts. The Qwen integration and new screenshots were added after the challenge. The historical [Sentry trace](https://anant-x.sentry.io/explore/traces/trace/62779817f92a4363a483a45c5f525a8e/) is shown below for comparison.
+
+![Original Sentry Agent Activity view with the scripted planner and 19 estimated tokens](sentry-original.jpg)
