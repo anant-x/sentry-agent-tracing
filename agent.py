@@ -139,6 +139,16 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
     return output
 
 
+def configure_tracing(dsn, *, transport=None):
+    sentry_sdk.init(
+        dsn=dsn,
+        transport=transport,
+        traces_sample_rate=1.0,
+        environment="qwen-demo",
+        default_integrations=False,
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -149,12 +159,7 @@ if __name__ == "__main__":
     # Exclude weight download and initialization from inference latency.
     load_model()
     if os.getenv("SENTRY_DSN"):
-        sentry_sdk.init(
-            dsn=os.environ["SENTRY_DSN"],
-            traces_sample_rate=1.0,
-            environment="qwen-demo",
-            send_default_pii=False,
-        )
+        configure_tracing(os.environ["SENTRY_DSN"])
     try:
         print(json.dumps(run(args.course, simulate_error=not args.clean), indent=2))
     finally:

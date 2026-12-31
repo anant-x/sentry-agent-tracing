@@ -76,14 +76,9 @@ def test_real_sdk_spans_offline(simulate_error):
         def capture_envelope(self, envelope):
             envelopes.append(envelope)
 
-    sentry_sdk.init(
-        dsn="https://example@example.invalid/1",
-        transport=Capture(),
-        traces_sample_rate=1.0,
-        default_integrations=False,
-    )
+    agent.configure_tracing("https://example@example.invalid/1", transport=Capture())
     try:
-        run("private text DSAI1103", simulate_error=simulate_error)
+        output = run("private text DSAI1103", simulate_error=simulate_error)
         sentry_sdk.flush()
         items = [item for envelope in envelopes for item in envelope.items]
         payloads = [item.payload.json for item in items]
@@ -95,6 +90,8 @@ def test_real_sdk_spans_offline(simulate_error):
             for span in item.payload.json["items"]
         ]
         (root,) = [s for s in spans if s["is_segment"]]
+        assert root["trace_id"] == output["trace_id"]
+        assert root["attributes"]["sentry.environment"]["value"] == "qwen-demo"
         assert root["name"].startswith("invoke_agent ")
         children = sorted(
             (s for s in spans if not s["is_segment"]),
