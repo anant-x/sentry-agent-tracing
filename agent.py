@@ -1,4 +1,4 @@
-"""Compare a scripted tool-argument failure with a healthy local plan."""
+"""Trace Qwen inference, an optional tool argument fault and an approval gate."""
 
 import argparse
 import json
@@ -8,13 +8,18 @@ import time
 import sentry_sdk
 from sentry_sdk import start_span
 
+from planner import MODEL, SYSTEM, generate, load_model
+
 AGENT = "proof-gated-student-admin"
-MODEL = "local-deterministic-planner"
 DEADLINES = {"COMP1011": "2027-01-12", "DSAI1103": "2027-01-14"}
 
 
-def est_tokens(text):
-    return max(1, len(text) // 4)
+def validate_plan(text, course):
+    """No model output can dispatch an arbitrary tool or change courses."""
+    plan = json.loads(text)
+    if plan != {"tool": "fetch_deadlines", "course_id": course}:
+        raise ValueError("Model plan does not match the permitted course lookup")
+    return {"course_id": plan["course_id"]}
 
 
 def tool_fetch_deadlines(**arguments):
@@ -76,22 +81,29 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
                 "sentry.op": "gen_ai.chat",
                 "gen_ai.operation.name": "chat",
                 "gen_ai.provider.name": "local",
+                "gen_ai.system_instructions": SYSTEM,
                 "gen_ai.request.model": MODEL,
                 "gen_ai.agent.name": AGENT,
                 "gen_ai.input.messages": messages,
             },
         ) as span:
             start = time.perf_counter()
-            args = {"course_name" if simulate_error else "course_id": course}
-            plan = f"fetch_deadlines({json.dumps(args)}), then request approval for {course}"
+            response = generate(instruction)
             latency = time.perf_counter() - start
             span.set_attribute("gen_ai.response.model", MODEL)
-            span.set_attribute("gen_ai.output.messages", message("assistant", plan))
-            span.set_attribute("gen_ai.usage.input_tokens", est_tokens(instruction))
-            span.set_attribute("gen_ai.usage.output_tokens", est_tokens(plan))
-            span.set_attribute("token_counts_are_estimates", True)
-            events.append("local_plan")
+            span.set_attribute(
+                "gen_ai.output.messages", message("assistant", response.text)
+            )
+            span.set_attribute("gen_ai.usage.input_tokens", response.input_tokens)
+            span.set_attribute("gen_ai.usage.output_tokens", response.output_tokens)
+            submitted_args = validate_plan(response.text, course)
+            events.append("model_plan")
 
+        # Demonstrate a legacy adapter bug after validating the real model output.
+        args = submitted_args
+        if simulate_error:
+            events.append("injected_fault: course_id renamed to course_name")
+            args = {"course_name": submitted_args["course_id"]}
         try:
             deadlines = call_tool("fetch_deadlines", tool_fetch_deadlines, args)
         except KeyError as error:
@@ -101,7 +113,7 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
                 "broken_tool_call: fetch_deadlines KeyError course_id missing"
             )
             deadlines = call_tool(
-                "fetch_deadlines", tool_fetch_deadlines, {"course_id": course}
+                "fetch_deadlines", tool_fetch_deadlines, submitted_args
             )
             events.append("retry_with_corrected_args")
 
@@ -109,7 +121,10 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
         result = call_tool("submit", tool_submit, {"course_id": course})
         events.append(f"proof_gate: {result['status']}")
         output = {
-            "plan": plan,
+            "plan": response.text,
+            "model": MODEL,
+            "input_tokens": response.input_tokens,
+            "output_tokens": response.output_tokens,
             "deadlines": deadlines,
             "submit": result,
             "gate": result,
@@ -119,6 +134,8 @@ def run(task="get me ready for tomorrow", *, simulate_error=True):
         agent_span.set_attribute(
             "gen_ai.output.messages", message("assistant", json.dumps(output))
         )
+        if sentry_sdk.is_initialized():
+            output["trace_id"] = agent_span.trace_id
     return output
 
 
@@ -129,11 +146,13 @@ if __name__ == "__main__":
     )
     parser.add_argument("--course", choices=DEADLINES, default="COMP1011")
     args = parser.parse_args()
+    # Exclude weight download and initialization from inference latency.
+    load_model()
     if os.getenv("SENTRY_DSN"):
         sentry_sdk.init(
             dsn=os.environ["SENTRY_DSN"],
             traces_sample_rate=1.0,
-            environment="challenge-demo",
+            environment="qwen-demo",
             send_default_pii=False,
         )
     try:

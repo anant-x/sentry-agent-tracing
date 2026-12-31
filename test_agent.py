@@ -5,6 +5,18 @@ import sentry_sdk
 
 import agent
 from agent import run, tool_submit
+from planner import MODEL, Completion
+
+
+@pytest.fixture(autouse=True)
+def controlled_generation(monkeypatch):
+    def completion(instruction):
+        course = "DSAI1103" if "DSAI1103" in instruction else "COMP1011"
+        return Completion(
+            json.dumps({"tool": "fetch_deadlines", "course_id": course}), 53, 12
+        )
+
+    monkeypatch.setattr(agent, "generate", completion)
 
 
 def test_run_shows_failure_and_fix():
@@ -20,7 +32,7 @@ def test_submit_never_auto_executes():
 def test_clean_run_uses_course_and_skips_retry():
     r = run("DSAI1103", simulate_error=False)
     assert r["events"] == [
-        "local_plan",
+        "model_plan",
         "deadlines_fetched",
         "proof_gate: awaiting_human_approval",
     ]
@@ -49,7 +61,8 @@ def test_no_failure_event_when_first_request_succeeds(monkeypatch):
         agent, "tool_fetch_deadlines", lambda **kwargs: [{"course": "COMP1011"}]
     )
     assert run()["events"] == [
-        "local_plan",
+        "model_plan",
+        "injected_fault: course_id renamed to course_name",
         "deadlines_fetched",
         "proof_gate: awaiting_human_approval",
     ]
@@ -89,7 +102,10 @@ def test_real_sdk_spans_offline(simulate_error):
         )
         assert all(s["parent_span_id"] == root["span_id"] for s in children)
         chat, *tools = children
-        assert chat["attributes"]["token_counts_are_estimates"]["value"] is True
+        assert chat["attributes"]["gen_ai.response.model"]["value"] == MODEL
+        assert chat["attributes"]["gen_ai.usage.input_tokens"]["value"] == 53
+        assert chat["attributes"]["gen_ai.usage.output_tokens"]["value"] == 12
+        assert root["attributes"]["demo.simulate_error"]["value"] is simulate_error
         assert [s["status"] for s in tools] == (
             ["error", "ok", "ok"] if simulate_error else ["ok", "ok"]
         )
@@ -105,3 +121,30 @@ def test_real_sdk_spans_offline(simulate_error):
         assert tool_data(tools[-1], "result")["status"] == "awaiting_human_approval"
     finally:
         sentry_sdk.init(dsn="", default_integrations=False)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "not JSON",
+        '{"tool":"submit","course_id":"COMP1011"}',
+        '{"tool":"fetch_deadlines","course_id":"DSAI1103"}',
+        '{"tool":"fetch_deadlines","course_id":"COMP1011","extra":true}',
+    ],
+)
+def test_untrusted_model_plan_stops_before_tools(monkeypatch, text):
+    monkeypatch.setattr(agent, "generate", lambda _: Completion(text, 1, 2))
+    monkeypatch.setattr(
+        agent, "call_tool", lambda *_: pytest.fail("unexpected tool call")
+    )
+    with pytest.raises(ValueError):
+        run()
+
+
+def test_inference_failure_does_not_fall_back_to_a_script(monkeypatch):
+    def fail(_):
+        raise RuntimeError("model unavailable")
+
+    monkeypatch.setattr(agent, "generate", fail)
+    with pytest.raises(RuntimeError, match="model unavailable"):
+        run()
