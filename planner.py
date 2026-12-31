@@ -33,7 +33,7 @@ def load_model():
     options = ort.SessionOptions()
     options.intra_op_num_threads = 2
     session = ort.InferenceSession(
-        fetch("onnx/model_int8.onnx"),
+        fetch("onnx/model_fp16.onnx"),
         sess_options=options,
         providers=["CPUExecutionProvider"],
     )
@@ -64,7 +64,10 @@ def generate(instruction: str, courses) -> Completion:
     ids = tokenizer.encode(prompt, add_special_tokens=False).ids
     inputs = np.array([ids], dtype=np.int64)
     past = {
-        spec.name: np.empty((1, spec.shape[1], 0, spec.shape[3]), dtype=np.float32)
+        spec.name: np.empty(
+            (1, spec.shape[1], 0, spec.shape[3]),
+            dtype=np.float16 if spec.type == "tensor(float16)" else np.float32,
+        )
         for spec in session.get_inputs()
         if spec.name.startswith("past_key_values.")
     }
