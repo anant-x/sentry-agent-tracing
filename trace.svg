@@ -1,12 +1,12 @@
-<svg xmlns='http://www.w3.org/2000/svg' width='1200' height='430' viewBox='0 0 1200 430' font-family='monospace'>
-<rect width='1200' height='430' fill='#ffffff'/>
+<svg xmlns='http://www.w3.org/2000/svg' width='1240' height='430' viewBox='0 0 1240 430' font-family='monospace'>
+<rect width='1240' height='430' fill='#ffffff'/>
 <text x='30' y='42' font-size='24' font-weight='bold' fill='#1b1b2f'>Sentry trace 62779817f92a4363a483a45c5f525a8e</text>
 <text x='30' y='72' font-size='16' fill='#555'>invoke_agent proof-gated-student-admin · gen_ai.invoke_agent · root 51.35ms · 5 spans · env challenge-demo</text>
 <text x='30' y='120' font-size='17' fill='#c2185b'>proof-gated-student-admin</text><rect x='430' y='106' width='700' height='10' fill='#c2185b'/><text x='1135' y='120' font-size='15'>51.35ms</text>
-<text x='30' y='165' font-size='17' fill='#2e7d32'>chat local-deterministic-planner</text><rect x='430' y='151' width='685' height='10' fill='#2e7d32'/><text x='1010' y='145' font-size='15'>19 tokens (6 in + 13 out, estimated) · 50.22ms</text>
-<text x='30' y='210' font-size='17' fill='#c62828'>execute_tool fetch_deadlines course_name=COMP1011</text><rect x='1122' y='196' width='8' height='10' fill='#c62828'/><text x='760' y='210' font-size='15' fill='#c62828'>ERROR KeyError course_id missing · 0.05ms</text>
-<text x='30' y='255' font-size='17' fill='#5e35b1'>execute_tool fetch_deadlines course_id=COMP1011</text><rect x='1122' y='241' width='8' height='10' fill='#5e35b1'/><text x='880' y='255' font-size='15'>retry OK · 90 B · 0.02ms</text>
-<text x='30' y='300' font-size='17' fill='#5e35b1'>execute_tool submit course_id=COMP1011</text><rect x='1122' y='286' width='8' height='10' fill='#5e35b1'/><text x='760' y='300' font-size='15'>awaiting_human_approval · 62 B · 0.01ms</text>
+<text x='30' y='165' font-size='17' fill='#2e7d32'>chat local-deterministic-planner</text><rect x='430' y='151' width='685' height='10' fill='#2e7d32'/><text x='745' y='145' font-size='15'>19 tokens (6 in + 13 out, estimated) · 50.22ms</text>
+<text x='30' y='210' font-size='17' fill='#c62828'>execute_tool fetch_deadlines course_name=COMP1011</text><rect x='1122' y='196' width='8' height='10' fill='#c62828'/><text x='685' y='210' font-size='15' fill='#c62828'>ERROR KeyError course_id missing · 0.05ms</text>
+<text x='30' y='255' font-size='17' fill='#5e35b1'>execute_tool fetch_deadlines course_id=COMP1011</text><rect x='1122' y='241' width='8' height='10' fill='#5e35b1'/><text x='800' y='255' font-size='15'>retry OK · 90 B · 0.02ms</text>
+<text x='30' y='300' font-size='17' fill='#5e35b1'>execute_tool submit course_id=COMP1011</text><rect x='1122' y='286' width='8' height='10' fill='#5e35b1'/><text x='675' y='300' font-size='15'>awaiting_human_approval · 62 B · 0.01ms</text>
 <text x='30' y='355' font-size='15' fill='#555'>Timeline redrawn from the Sentry Agent Activity view of this trace (values as shown in Sentry).</text>
 <text x='30' y='382' font-size='15' fill='#555'>Agents dashboard: 1 agent run · 3 tool calls · 1 error · 1 LLM call · 19 tokens · 51.35ms</text>
 </svg>
