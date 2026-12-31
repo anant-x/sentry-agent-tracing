@@ -12,11 +12,9 @@ from tokenizers import Tokenizer
 MODEL = "Qwen2.5-0.5B-Instruct"
 REPO = f"onnx-community/{MODEL}"
 REVISION = "22942cb7d7ba4cc81bb4673549ca4d4614469b5e"
-SYSTEM = """You are a student assistant. Convert the request into one JSON tool call.
-Allowed courses: COMP1011 and DSAI1103. Only use fetch_deadlines.
-Example request: When is COMP1011 due?
-Example reply: {"tool":"fetch_deadlines","course_id":"COMP1011"}
-Return only the JSON object, without markdown."""
+SYSTEM = """You are a student assistant. Extract the course code from the user request.
+Call fetch_deadlines by copying that exact code into course_id.
+Return only JSON in this format: {"tool":"fetch_deadlines","course_id":"<code>"}."""
 
 
 @dataclass(frozen=True)
